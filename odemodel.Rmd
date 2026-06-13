@@ -1,0 +1,218 @@
+---
+title: "ODE model of post-transcriptional control of T-cell cytokine production"
+author: "Eden Black"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: readable
+    df_print: kable
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, fig.width = 7, fig.height = 4, 
+                      fig.align = 'center')
+library(knitr)
+library(deSolve)
+library(DescTools)
+```
+
+## Description & parameters
+
+This document implements a minimal ordinary differential equation model of the population of a cytokine mRNA (`M`) & protein (`P`) in response to a dampening RNA-binding protein (`R`). The input is the binary activation signal (`a(t)`), which is 0 in the resting T-cell and 1 in the activated T-cell. 
+
+The cell begins with a pool of cytokine mRNA carried over from rest. In addition, cytokine mRNA is transcribed when the cell is activated ($\alpha$) and decays at both a baseline rate ($\delta_M$) and at an additional rate imposed by the RNA_binding protein ($k_M$). Cytokine protein is translated from available mRNA only when the cell is activated, as mRNA is held translationally repressed in non-active T-cells ($\beta$), and decays at a baseline rate ($\delta_P$). The dampening protein is likewise induced by activation ($\gamma$) and lost at its decay rate ($\delta_R$).
+
+## Rate equations
+
+The population of each element is a result of a production-minus-decay equation:
+
+$$
+\frac{dM}{dt} = \alpha\,a(t) - \left(\delta_M + k_R R\right) M, \qquad
+\frac{dP}{dt} = \beta\,a(t)\,M - \delta_P P, \qquad
+\frac{dR}{dt} = \gamma\,a(t) - \delta_R R .
+$$
+For this simple initial model, the production & decay rates as well as the killing rate of the RNA-binding protein are treated as linear and the cytokine production term is treated as inactive when the T-cell is resting ($\alpha\,a(t)$), with cytokine production at rest being accounted for by the value of `M(0)`. 
+
+## Two-variable model
+
+The model will be built in steps. To start, a simple transcription & translation model will be constructed excluding `R` entirely.
+
+The model begins at the moment of T-cell activation. Using a `t_on` parameter, activation can be sustained (`t_on = Inf`) or transient. For now, the pool of mRNA from rest `M0` is arbitrarily set at 0.25.
+
+```{r 2var-model-definition}
+model_2var = function(t, y, p) {
+  with(as.list(c(y, p)), {
+    a = if (t < t_on) 1 else 0
+    dM = alpha * a - delta_M * M
+    dP = beta * a * M - delta_P * P
+    list(c(dM, dP))
+  })
+}
+
+# Initial conditions
+M0 = 0.25
+y0_2var = c(M = M0, P = 0)
+```
+
+Parameters are defined below, deriving decay rates from half-lives using `rate = ln2 / half-life`. Pre-calibration, mRNA half life is set to 30 minutes and protein half-life is set to 3 hours. For the purpose of inspecting the model's behaviour, the mRNA production rate $\alpha$ is set to be identical to the mRNA decay rate $\delta_M$, and the protein production rate $\beta$ is set to be triple the protein decay rate $\delta_P$, giving steady states of 1 and 3 respectively.
+
+```{r 2var-model-parameters}
+params_2var = c(
+  alpha = log(2) / 0.5,     # Transcription rate
+  beta = 3 * log(2) / 3,    # Translation rate
+  delta_M = log(2) / 0.5,   # mRNA decay, half-life = 30 min
+  delta_P = log(2) / 3,     # Protein decay, half-life = 3 h
+  t_on = Inf
+)
+```
+
+Under sustained activation, the model should show mRNA rising from its preformed pool of 0.5 to a plateau at 1, and the protein should follow it up to its own plateau at 2. These steady state values are explicitly shown on the plot as `Mbar` & `PBar`.
+
+```{r 2var-model-execution}
+times = seq(0, 24, by = 0.05)
+# Convert ODE output to data frame to allow extraction of values
+out_2var = as.data.frame(ode(y0_2var, times, model_2var, params_2var)) 
+
+Mbar2 = as.numeric(params_2var['alpha'] / params_2var['delta_M'])
+Pbar2 = as.numeric(params_2var['beta'] * Mbar2 / params_2var['delta_P'])
+
+matplot(out_2var$time, out_2var[, c('M', 'P')], type = 'l', lty = 1, lwd = 2,
+        col = c('red', 'blue'),
+        xlab = 'time (h)', ylab = 'concentration (a.u.)',
+        main = '2-variable model: transcription/translation only')
+abline(h = c(Mbar2, Pbar2), lty = 3, col = c('red', 'blue'))
+legend('right', c('mRNA (M)', 'protein (P)', 'analytical steady states'),
+       col = c('red', 'blue', 'grey'), lty = c(1, 1, 3), bty = 'n')
+```
+
+The 2 variable equation looks as expected; the next step is to add the regulatory RNA-binding layer.
+
+## Three-variable model
+
+```{r 3var-model-definition}
+model_3var = function(t, y, p) {
+  with(as.list(c(y, p)), {
+    a = if (t < t_on) 1 else 0
+    dM = alpha * a - (delta_M + k_R * R) * M
+    dP = beta * a * M - delta_P * P
+    dR = gamma * a - delta_R * R
+    list(c(dM, dP, dR))
+  })
+}
+
+# Initial conditions
+M0 = 0.25
+y0_3var = c(M = M0, P = 0, R = 0)
+```
+
+For the new parameters, the half-life of the RNA-binding protein was set as 2 hours. In order to produce an easily-verifiable plateau, the RBP induction rate $\gamma$ was set as the same as $\delta_R$. $k_R$ was set as equal to $\alpha$ & $\delta_M$.
+
+```{r 3var-model-parameters}
+params_3var = c(
+  alpha = log(2) / 0.5,     # Transcription rate
+  beta = 3 * log(2) / 3,    # Cytokine translation rate
+  gamma = log(2) / 2,       # RBP translation rate
+  delta_M = log(2) / 0.5,   # mRNA decay, half-life = 30 min
+  delta_P = log(2) / 3,     # Cytokine decay, half-life = 3 h
+  delta_R = log(2) / 2,     # RBP decay, half-life = 2 h
+  k_R = log(2) / 0.5,       # RBP decay enhancement strength
+  t_on = Inf
+)
+```
+
+Under sustained T-cell activation, `R` should rise to a plateau at 1 a.u., causing `M` and `P` to eventually settle at a concentration plateau 1/2 of what it was without the inclusion of `R`.
+
+```{r 3var-model-execution}
+out_3var = as.data.frame(ode(y0_3var, times, model_3var, params_3var))
+
+Rbar3 = as.numeric(params_3var['gamma'] / params_3var['delta_R'])
+Mbar3 = as.numeric(params_3var['alpha'] /
+                     (params_3var['delta_M'] + params_3var['k_R'] * Rbar3))
+Pbar3 = as.numeric(params_3var['beta'] * Mbar3 / params_3var['delta_P'])
+
+matplot(out_3var$time, out_3var[, c('M', 'P', 'R')],
+        type = 'l', lty = 1, lwd = 2,
+        col = c('red', 'blue', 'green'),
+        xlab = 'time (h)', ylab = 'concentration (a.u.)',
+        main = '3-variable model:')
+abline(h = c(Mbar3, Pbar3, Rbar3), lty = 3, col = c('red', 'blue', 'green'))
+legend('right', c('mRNA (M)', 'cytokine protein (P)', 
+                  'RNA-binding protein (R)', 'analytical plateaus'),
+       col = c('red', 'blue', 'green', 'grey'),
+       lty = c(1, 1, 1, 3), lwd = c(2, 2, 2, 1), bty = 'n')
+```
+
+## In-silico knockout experiment - comparing the models
+
+By comparing the output of the two models, we can perform an in-silico knockout experiment on the RNA-binding protein in this simple hypothetical system. First, we can examine the shapes of the cytokine mRNA and protein populations over time either with (WT) or without (KO) the RNA-binding protein under sustained T-cell activation.
+
+```{r sustained-KO-charts}
+par(mfrow = c(1, 2))
+plot(out_3var$time, out_3var$M, type = 'l', lwd = 2, col = 'red', lty = 1,
+     ylim = c(0, 1.1), xlab = 'time (h)', ylab = 'mRNA concentration (a.u.)',
+     main = 'mRNA')
+lines(out_2var$time, out_2var$M, lwd = 2, col = 'red', lty = 2)
+legend('bottomright', c('WT', 'KO'), 
+       lty = c(1, 2), lwd = 2, col = 'red', bty = 'n')
+
+plot(out_3var$time, out_3var$P, type = 'l', lwd = 2, col = 'blue', lty = 1,
+     ylim = c(0, 3.1), xlab = 'time (h)', ylab = 'protein concentration (a.u.)',
+     main = 'protein')
+lines(out_2var$time, out_2var$P, lwd = 2, col = 'blue', lty = 2)
+legend('bottomright', c('WT', 'KO'),
+       lty = c(1, 2), lwd = 2, col = 'blue', bty = 'n')
+```
+
+We can also use the model to investigate the effects of RBP KO under other conditions, such as a 6-hour burst of T-cell activation
+
+```{r burst-KO-charts}
+params_pulse <- params_3var
+params_pulse['t_on'] = 6
+params_pulse_ko <- params_pulse
+params_pulse_ko['gamma'] = 0
+
+out_pulse_wt = as.data.frame(ode(y0_3var, times, model_3var, params_pulse))
+out_pulse_ko = as.data.frame(ode(y0_3var, times, model_3var, params_pulse_ko))
+
+par(mfrow = c(1, 2))
+plot(out_pulse_wt$time, out_pulse_wt$M, 
+     type = 'l', lwd = 2, col = 'red', lty = 1, ylim = c(0, 1.1), 
+     xlab = 'time (h)', ylab = 'mRNA concentration (a.u.)', main = 'mRNA')
+lines(out_pulse_ko$time, out_pulse_ko$M, lwd = 2, col = 'red', lty = 2)
+abline(v = 6, lty = 3, col = 'grey')
+legend('topright', c('WT', 'KO', 'End of activation'),lty = c(1, 2, 3),
+       lwd = c(2, 2, 1), col = c('red', 'red', 'grey'), bty = 'n')
+
+plot(out_pulse_wt$time, out_pulse_wt$P,
+     type = 'l', lwd = 2, col = 'blue', lty = 1, ylim = c(0, 3.1), 
+     xlab = 'time (h)', ylab = 'protein concentration (a.u.)', main = 'protein')
+lines(out_pulse_ko$time, out_pulse_ko$P, lwd = 2, col = 'blue', lty = 2)
+abline(v = 6, lty = 3, col = 'grey')
+legend('topright', c('WT', 'KO', 'End of activation'),lty = c(1, 2, 3),
+       lwd = c(2, 2, 1), col = c('blue', 'blue', 'grey'), bty = 'n')
+```
+
+As well as giving the overall shape of the response, we can extract values from the computed model results to quantify the responses
+
+```{r KO-quantification}
+ko_vs_wt = data.frame(
+  metric = c('peak cytokine production', 'total cytokine produced (AUC of P)'),
+  WT = c(max(out_pulse_wt$P), 
+         DescTools::AUC(out_pulse_wt$time, out_pulse_wt$P,
+                        method = 'trapezoid')),
+  KO = c(max(out_pulse_ko$P),
+         DescTools::AUC(out_pulse_ko$time, out_pulse_ko$P,
+                        method = 'trapezoid'))
+)
+ko_vs_wt$`KO/WT` = ko_vs_wt$KO / ko_vs_wt$WT
+
+kable(ko_vs_wt, digits = 3, caption = 'Cytokine production over 24 hours beginning with a 6 hour pulse of T-cell activation')
+```
+
+## Summary & next steps
+
+This notebook builds a functioning 3-variable model of the interactions between a hypothetical cytokine mRNA, cytokine protein, and translation-inhibiting RNA_binding protein, with parameters designed to give checkable behaviour. It reproduces the response to T-cell activation, the curtailment of that response by the RBP even during sustained activation, and observable differences between WT and RBP KO animals in silico. 
+
+A continuation of this work would begin by adding models with growth and decay rates based on Hill saturation functions rather than linear rates. These models could then be calibrated against real data, e.g. from the TNF-a/ZFP36L1 system, to determine which model best fits and to calibrate the parameters to observed biology. From there, steady expansion of the model's scope to include more elements of the regulatory network (e.g. HuR) would gradually increase model complexity.
