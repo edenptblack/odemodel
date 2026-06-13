@@ -1504,18 +1504,18 @@ of T-cell cytokine production</h1>
 <p>This document implements a minimal ordinary differential equation
 model of the population of a cytokine mRNA (<code>M</code>) &amp;
 protein (<code>P</code>) in response to a dampening RNA-binding protein
-(<code>R</code>). The input is the binary activation signal
-(<code>a(t)</code>), which is 0 in the resting T-cell and 1 in the
-activated T-cell.</p>
+(<code>R</code>) (Popović et al., 2023). The input is the binary
+activation signal (<code>a(t)</code>), which is 0 in the resting T-cell
+and 1 in the activated T-cell.</p>
 <p>The cell begins with a pool of cytokine mRNA carried over from rest.
 In addition, cytokine mRNA is transcribed when the cell is activated
 (<span class="math inline">\(\alpha\)</span>) and decays at both a
 baseline rate (<span class="math inline">\(\delta_M\)</span>) and at an
-additional rate imposed by the RNA_binding protein (<span class="math inline">\(k_M\)</span>). Cytokine protein is translated from
+additional rate imposed by the RNA-binding protein (<span class="math inline">\(k_R\)</span>). Cytokine protein is translated from
 available mRNA only when the cell is activated, as mRNA is held
 translationally repressed in non-active T-cells (<span class="math inline">\(\beta\)</span>), and decays at a baseline rate
-(<span class="math inline">\(\delta_P\)</span>). The dampening protein
-is likewise induced by activation (<span class="math inline">\(\gamma\)</span>) and lost at its decay rate (<span class="math inline">\(\delta_R\)</span>).</p>
+(<span class="math inline">\(\delta_P\)</span>) (Salerno et al., 2018).
+The dampening protein is likewise induced by activation (<span class="math inline">\(\gamma\)</span>) and lost at its decay rate (<span class="math inline">\(\delta_R\)</span>).</p>
 </div>
 <div id="rate-equations" class="section level2">
 <h2>Rate equations</h2>
@@ -1526,9 +1526,9 @@ production-minus-decay equation:</p>
 \frac{dP}{dt} = \beta\,a(t)\,M - \delta_P P, \qquad
 \frac{dR}{dt} = \gamma\,a(t) - \delta_R R .
 \]</span> For this simple initial model, the production &amp; decay
-rates as well as the killing rate of the RNA-binding protein are treated
-as linear and the cytokine production term is treated as inactive when
-the T-cell is resting (<span class="math inline">\(\alpha\,a(t)\)</span>), with cytokine production
+rates as well as the decay-enhancement rate of the RNA-binding protein
+are treated as linear and the cytokine production term is treated as
+inactive when the T-cell is resting (<span class="math inline">\(\alpha\,a(t)\)</span>), with cytokine production
 at rest being accounted for by the value of <code>M(0)</code>.</p>
 </div>
 <div id="two-variable-model" class="section level2">
@@ -1569,10 +1569,10 @@ states of 1 and 3 respectively.</p>
   t_on = Inf
 )</code></pre>
 <p>Under sustained activation, the model should show mRNA rising from
-its preformed pool of 0.5 to a plateau at 1, and the protein should
-follow it up to its own plateau at 2. These steady state values are
+its preformed pool of 0.25 to a plateau at 1, and the protein should
+follow it up to its own plateau at 3. These steady state values are
 explicitly shown on the plot as <code>Mbar</code> &amp;
-<code>PBar</code>.</p>
+<code>Pbar</code>.</p>
 <pre class="r"><code>times = seq(0, 24, by = 0.05)
 # Convert ODE output to data frame to allow extraction of values
 out_2var = as.data.frame(ode(y0_2var, times, model_2var, params_2var)) 
@@ -1622,8 +1622,8 @@ as the same as <span class="math inline">\(\delta_R\)</span>. <span class="math 
 )</code></pre>
 <p>Under sustained T-cell activation, <code>R</code> should rise to a
 plateau at 1 a.u., causing <code>M</code> and <code>P</code> to
-eventually settle at a concentration plateau 1/2 of what it was without
-the inclusion of <code>R</code>.</p>
+eventually settle at concentration plateaus 1/2 of what they were
+without the inclusion of <code>R</code>.</p>
 <pre class="r"><code>out_3var = as.data.frame(ode(y0_3var, times, model_3var, params_3var))
 
 Rbar3 = as.numeric(params_3var[&#39;gamma&#39;] / params_3var[&#39;delta_R&#39;])
@@ -1737,19 +1737,71 @@ of T-cell activation</caption>
 <h2>Summary &amp; next steps</h2>
 <p>This notebook builds a functioning 3-variable model of the
 interactions between a hypothetical cytokine mRNA, cytokine protein, and
-translation-inhibiting RNA_binding protein, with parameters designed to
+translation-inhibiting RNA-binding protein, with parameters designed to
 give checkable behaviour. It reproduces the response to T-cell
 activation, the curtailment of that response by the RBP even during
-sustained activation, and observable differences between WT and RBP KO
-animals in silico.</p>
-<p>A continuation of this work would begin by adding models with growth
-and decay rates based on Hill saturation functions rather than linear
-rates. These models could then be calibrated against real data,
-e.g. from the TNF-a/ZFP36L1 system, to determine which model best fits
-and to calibrate the parameters to observed biology. From there, steady
-expansion of the model’s scope to include more elements of the
-regulatory network (e.g. HuR) would gradually increase model
-complexity.</p>
+sustained activation, and observable differences between WT and RBP-KO
+cells in silico.</p>
+<p>The model as it stands is a simple prototype, which confounds various
+regulatory elements into the single linear-enhancing variable
+<code>R</code> and with parameters which are illustrative rather than
+calibrated. A continuation of this work would begin by adding models
+with growth and decay rates based on Hill saturation functions rather
+than linear rates. These models could then be calibrated against real
+data, e.g. from the TNF-a/ZFP36L1 system (Popović et al., 2023), to
+determine which model best fits and to calibrate the parameters to
+observed biology. From there, steady expansion of the model’s scope to
+include more elements of the regulatory network (e.g. HuR),
+disentangling <code>R</code> from a single variable standing in for an
+entire regulatory network to several which more accurately reflect their
+distinct mechanisms, would gradually increase model complexity and
+completeness.</p>
+</div>
+<div id="citations" class="section level2">
+<h2>Citations</h2>
+<p>Popović B, Nicolet BP, Guislain A, et al. Time-dependent regulation
+of cytokine production by RNA-binding proteins defines T cell effector
+function. Cell Rep. 2023;42(5):112419. <a href="doi:10.1016/j.celrep.2023.112419" class="uri">doi:10.1016/j.celrep.2023.112419</a></p>
+<p>Salerno F, Engels S, van den Biggelaar M, et al. Translational
+repression of pre-formed cytokine-encoding mRNA prevents chronic
+activation of memory T cells. Nat Immunol. 2018;19(8):828–837. <a href="doi:10.1038/s41590-018-0155-6" class="uri">doi:10.1038/s41590-018-0155-6</a></p>
+<pre><code>## R version 4.5.3 (2026-03-11 ucrt)
+## Platform: x86_64-w64-mingw32/x64
+## Running under: Windows 11 x64 (build 26200)
+## 
+## Matrix products: default
+##   LAPACK version 3.12.1
+## 
+## locale:
+## [1] LC_COLLATE=English_United Kingdom.utf8 
+## [2] LC_CTYPE=English_United Kingdom.utf8   
+## [3] LC_MONETARY=English_United Kingdom.utf8
+## [4] LC_NUMERIC=C                           
+## [5] LC_TIME=English_United Kingdom.utf8    
+## 
+## time zone: Europe/Budapest
+## tzcode source: internal
+## 
+## attached base packages:
+## [1] stats     graphics  grDevices utils     datasets  methods   base     
+## 
+## other attached packages:
+## [1] DescTools_0.99.60 deSolve_1.42      knitr_1.51       
+## 
+## loaded via a namespace (and not attached):
+##  [1] Matrix_1.7-4      expm_1.0-0        jsonlite_2.0.0    compiler_4.5.3   
+##  [5] Rcpp_1.1.1-1.1    jquerylib_0.1.4   boot_1.3-32       gld_2.6.8        
+##  [9] yaml_2.3.12       fastmap_1.2.0     readxl_1.5.0      lattice_0.22-9   
+## [13] readr_2.2.0       R6_2.6.1          forcats_1.0.1     MASS_7.3-65      
+## [17] tibble_3.3.1      tzdb_0.5.0        pillar_1.11.1     bslib_0.11.0     
+## [21] rlang_1.2.0       cachem_1.1.0      xfun_0.58         fs_2.1.0         
+## [25] sass_0.4.10       cli_3.6.6         magrittr_2.0.5    withr_3.0.2      
+## [29] class_7.3-23      digest_0.6.39     grid_4.5.3        rstudioapi_0.19.0
+## [33] mvtnorm_1.4-1     rootSolve_1.8.2.4 haven_2.5.5       hms_1.1.4        
+## [37] Exact_3.3         lifecycle_1.0.5   vctrs_0.7.3       proxy_0.4-29     
+## [41] evaluate_1.0.5    glue_1.8.1        data.table_1.18.4 cellranger_1.1.0 
+## [45] lmom_3.3          e1071_1.7-17      httr_1.4.8        rmarkdown_2.31   
+## [49] pkgconfig_2.0.3   tools_4.5.3       htmltools_0.5.9</code></pre>
 </div>
 
 

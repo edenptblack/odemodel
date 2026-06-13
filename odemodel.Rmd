@@ -20,9 +20,9 @@ library(DescTools)
 
 ## Description & parameters
 
-This document implements a minimal ordinary differential equation model of the population of a cytokine mRNA (`M`) & protein (`P`) in response to a dampening RNA-binding protein (`R`). The input is the binary activation signal (`a(t)`), which is 0 in the resting T-cell and 1 in the activated T-cell. 
+This document implements a minimal ordinary differential equation model of the population of a cytokine mRNA (`M`) & protein (`P`) in response to a dampening RNA-binding protein (`R`) (Popović et al., 2023). The input is the binary activation signal (`a(t)`), which is 0 in the resting T-cell and 1 in the activated T-cell. 
 
-The cell begins with a pool of cytokine mRNA carried over from rest. In addition, cytokine mRNA is transcribed when the cell is activated ($\alpha$) and decays at both a baseline rate ($\delta_M$) and at an additional rate imposed by the RNA_binding protein ($k_M$). Cytokine protein is translated from available mRNA only when the cell is activated, as mRNA is held translationally repressed in non-active T-cells ($\beta$), and decays at a baseline rate ($\delta_P$). The dampening protein is likewise induced by activation ($\gamma$) and lost at its decay rate ($\delta_R$).
+The cell begins with a pool of cytokine mRNA carried over from rest. In addition, cytokine mRNA is transcribed when the cell is activated ($\alpha$) and decays at both a baseline rate ($\delta_M$) and at an additional rate imposed by the RNA-binding protein ($k_R$). Cytokine protein is translated from available mRNA only when the cell is activated, as mRNA is held translationally repressed in non-active T-cells ($\beta$), and decays at a baseline rate ($\delta_P$) (Salerno et al., 2018). The dampening protein is likewise induced by activation ($\gamma$) and lost at its decay rate ($\delta_R$).
 
 ## Rate equations
 
@@ -33,7 +33,7 @@ $$
 \frac{dP}{dt} = \beta\,a(t)\,M - \delta_P P, \qquad
 \frac{dR}{dt} = \gamma\,a(t) - \delta_R R .
 $$
-For this simple initial model, the production & decay rates as well as the killing rate of the RNA-binding protein are treated as linear and the cytokine production term is treated as inactive when the T-cell is resting ($\alpha\,a(t)$), with cytokine production at rest being accounted for by the value of `M(0)`. 
+For this simple initial model, the production & decay rates as well as the decay-enhancement rate of the RNA-binding protein are treated as linear and the cytokine production term is treated as inactive when the T-cell is resting ($\alpha\,a(t)$), with cytokine production at rest being accounted for by the value of `M(0)`. 
 
 ## Two-variable model
 
@@ -68,7 +68,7 @@ params_2var = c(
 )
 ```
 
-Under sustained activation, the model should show mRNA rising from its preformed pool of 0.5 to a plateau at 1, and the protein should follow it up to its own plateau at 2. These steady state values are explicitly shown on the plot as `Mbar` & `PBar`.
+Under sustained activation, the model should show mRNA rising from its preformed pool of 0.25 to a plateau at 1, and the protein should follow it up to its own plateau at 3. These steady state values are explicitly shown on the plot as `Mbar` & `Pbar`.
 
 ```{r 2var-model-execution}
 times = seq(0, 24, by = 0.05)
@@ -122,7 +122,7 @@ params_3var = c(
 )
 ```
 
-Under sustained T-cell activation, `R` should rise to a plateau at 1 a.u., causing `M` and `P` to eventually settle at a concentration plateau 1/2 of what it was without the inclusion of `R`.
+Under sustained T-cell activation, `R` should rise to a plateau at 1 a.u., causing `M` and `P` to eventually settle at concentration plateaus 1/2 of what they were without the inclusion of `R`.
 
 ```{r 3var-model-execution}
 out_3var = as.data.frame(ode(y0_3var, times, model_3var, params_3var))
@@ -213,6 +213,16 @@ kable(ko_vs_wt, digits = 3, caption = 'Cytokine production over 24 hours beginni
 
 ## Summary & next steps
 
-This notebook builds a functioning 3-variable model of the interactions between a hypothetical cytokine mRNA, cytokine protein, and translation-inhibiting RNA_binding protein, with parameters designed to give checkable behaviour. It reproduces the response to T-cell activation, the curtailment of that response by the RBP even during sustained activation, and observable differences between WT and RBP KO animals in silico. 
+This notebook builds a functioning 3-variable model of the interactions between a hypothetical cytokine mRNA, cytokine protein, and translation-inhibiting RNA-binding protein, with parameters designed to give checkable behaviour. It reproduces the response to T-cell activation, the curtailment of that response by the RBP even during sustained activation, and observable differences between WT and RBP-KO cells in silico. 
 
-A continuation of this work would begin by adding models with growth and decay rates based on Hill saturation functions rather than linear rates. These models could then be calibrated against real data, e.g. from the TNF-a/ZFP36L1 system, to determine which model best fits and to calibrate the parameters to observed biology. From there, steady expansion of the model's scope to include more elements of the regulatory network (e.g. HuR) would gradually increase model complexity.
+The model as it stands is a simple prototype, which confounds various regulatory elements into the single linear-enhancing variable `R` and with parameters which are illustrative rather than calibrated. A continuation of this work would begin by adding models with growth and decay rates based on Hill saturation functions rather than linear rates. These models could then be calibrated against real data, e.g. from the TNF-a/ZFP36L1 system (Popović et al., 2023), to determine which model best fits and to calibrate the parameters to observed biology. From there, steady expansion of the model's scope to include more elements of the regulatory network (e.g. HuR), disentangling `R` from a single variable standing in for an entire regulatory network to several which more accurately reflect their distinct mechanisms, would gradually increase model complexity and completeness.
+
+## Citations
+
+Popović B, Nicolet BP, Guislain A, et al. Time-dependent regulation of cytokine production by RNA-binding proteins defines T cell effector function. Cell Rep. 2023;42(5):112419. doi:10.1016/j.celrep.2023.112419
+
+Salerno F, Engels S, van den Biggelaar M, et al. Translational repression of pre-formed cytokine-encoding mRNA prevents chronic activation of memory T cells. Nat Immunol. 2018;19(8):828–837. doi:10.1038/s41590-018-0155-6
+
+```{r session, echo = FALSE}
+sessionInfo()
+```
